@@ -15,9 +15,11 @@ import com.example.data.session.SessionManager
 import com.example.ui.screens.customer.CustomerMyBookingsScreen
 import com.example.ui.screens.customer.CustomerPortalScreen
 import com.example.ui.theme.SalonMateTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -175,5 +177,57 @@ class CustomerMyBookingsRobolectricTest {
 
         // Ensure another customer's booking is not shown
         composeTestRule.onNodeWithTag("customer_booking_card_${bookingB.bookingId}").assertDoesNotExist()
+    }
+
+    @Test
+    fun myBookingsScreen_cancelBookingFlow_updatesStatusAndNotifiesOwner() = runBlocking {
+        val salon = salonRepository.registerOwner(
+            salonName = "Cancel Salon",
+            ownerName = "Owner",
+            mobileNumber = "9876599999",
+            password = "pass",
+            businessType = "Unisex Salon"
+        ).getOrThrow()
+
+        val booking = salonRepository.createBooking(
+            salonId = salon.salonId,
+            customerId = "CUST-X",
+            customerName = "Karan",
+            customerPhone = "9999988888",
+            serviceIds = listOf("s1"),
+            serviceNames = listOf("Haircut"),
+            bookingDate = "2026-12-10",
+            timeSlot = "10:00 AM",
+            totalAmount = 400.0
+        ).getOrThrow()
+
+        composeTestRule.setContent {
+            SalonMateTheme {
+                CustomerMyBookingsScreen(
+                    customerId = "CUST-X",
+                    salonRepository = salonRepository,
+                    onNavigateBack = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("btn_cancel_booking_${booking.bookingId}")
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Are you sure you want to cancel this booking?").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("btn_confirm_cancel_booking")
+            .assertIsDisplayed()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        val updatedBooking = db.salonDao().getBookingById(booking.bookingId)
+        assertEquals("CANCELLED", updatedBooking?.status)
+
+        val notifications = salonRepository.observeNotifications(salon.salonId).first()
+        assertTrue(notifications.any { it.title == "Booking Cancelled" })
     }
 }

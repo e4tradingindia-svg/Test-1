@@ -294,6 +294,32 @@ class SalonRepository(private val salonDao: SalonDao) {
         return Result.success(booking)
     }
 
+    suspend fun cancelBooking(bookingId: String, customerId: String): Result<Unit> {
+        val booking = salonDao.getBookingById(bookingId)
+            ?: return Result.failure(IllegalStateException("Booking not found"))
+        if (booking.customerId != customerId) {
+            return Result.failure(SecurityException("Unauthorized: Booking does not belong to this customer"))
+        }
+        if (booking.status.equals("CANCELLED", ignoreCase = true)) {
+            return Result.failure(IllegalStateException("Booking is already cancelled"))
+        }
+
+        val rowsUpdated = salonDao.cancelBookingForCustomer(bookingId, customerId)
+        if (rowsUpdated <= 0) {
+            return Result.failure(IllegalStateException("Failed to cancel booking"))
+        }
+
+        val notification = OwnerNotificationEntity(
+            notificationId = UUID.randomUUID().toString(),
+            salonId = booking.salonId,
+            title = "Booking Cancelled",
+            message = "Customer ${booking.customerName} cancelled booking ${booking.bookingId} (${booking.serviceNames}) for ${booking.bookingDate} at ${booking.timeSlot}"
+        )
+        salonDao.insertNotification(notification)
+
+        return Result.success(Unit)
+    }
+
     fun observeNotifications(salonId: String): Flow<List<OwnerNotificationEntity>> =
         salonDao.observeNotificationsBySalonId(salonId)
 

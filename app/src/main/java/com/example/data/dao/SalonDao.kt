@@ -108,6 +108,12 @@ interface SalonDao {
     @Query("SELECT * FROM salon_bookings WHERE customerId = :customerId ORDER BY createdAt DESC")
     fun observeBookingsByCustomerId(customerId: String): Flow<List<SalonBookingEntity>>
 
+    @Query("SELECT * FROM salon_bookings WHERE bookingId = :bookingId LIMIT 1")
+    suspend fun getBookingById(bookingId: String): SalonBookingEntity?
+
+    @Query("UPDATE salon_bookings SET status = 'CANCELLED' WHERE bookingId = :bookingId AND customerId = :customerId")
+    suspend fun cancelBookingForCustomer(bookingId: String, customerId: String): Int
+
     // Notifications
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotification(notification: OwnerNotificationEntity)
